@@ -31,7 +31,7 @@ supabase: {
 Use a URL/chave do **mesmo projeto** do painel de administração. Nada a criar na TV.
 
 ## 6. Migrações
-Estão no ZIP do **Admin** (`supabase/migrations`, 0001→0006). A TV precisa que a `0006` (campos `situacao` e `horario_anterior`) esteja aplicada. No projeto `dwuckwfqnnbmigiwrcum` já está.
+Estão no ZIP do **Admin** (`supabase/migrations`, 0001→0009). A TV precisa da `0006` (situação), da `0009` (ilustrações e Realtime).  No projeto `dwuckwfqnnbmigiwrcum` já está.
 
 ## 7. Primeiro administrador
 Feito no projeto Admin (README dele). A TV não tem login.
@@ -58,10 +58,31 @@ Abra o endereço no navegador da TV, tecle **F11** (tela cheia) e deixe aberto. 
 | Reagendada | âmbar, “ANTES 11:00”, pisca |
 | Cancelada | vermelho, riscado, tremida; some após 10 min (`cancelamentoVisivelMs`) |
 
-Itens sem término contam 1 h de duração. Só aparecem itens **de hoje** (Bahia) com “Exibir na TV” ligado.
+Itens sem término contam 1 h de duração. Aparecem itens de **hoje até 2 dias à frente** (Bahia) com “Exibir na TV” ligado.
+
+## O que a TV mostra
+- **Cabeçalho:** símbolo da SEC (`img/logo.png`), data e relógio discretos. Sem textos de marca.
+- **Letreiro:** reuniões de **hoje** e de **amanhã** sempre; o **3º dia** só entra se sobrar espaço (nunca tira hoje/amanhã). Cards de outros dias mostram a data (“AMANHÃ · 04/12”, “SÁBADO · 05/12”). Desligue o 3º dia com `dias.terceiroDia: false` em `config.js`.
+- **Avisos de tela cheia:** só reuniões de **hoje**; reunião de amanhã nunca avisa hoje.
+- **`js/config.js` já vem com a URL e a chave PÚBLICA (anon) do seu projeto Supabase.** Sem elas a TV mostra “sem reuniões”. Se trocar de projeto, edite esses dois campos.
+- Use sempre a pasta **deste ZIP**; pastas de versões antigas não têm o símbolo nem os dias seguintes.
+
+## Carrossel automático (3º ciclo, nunca junto dos outros)
+A cada **2 min** a TV mostra **uma** reunião por **6 s** (`destaque.carrosselMinutos` / `carrosselDuracaoSeg`; `carrossel: false` desliga). Ordem fixa de prioridade: **1) em andamento, 2) próximas (≤ 30 min), 3) demais de hoje e outros dias (amarelo, fixo), 4) canceladas (vermelho), 5) concluídas** — em cada grupo, do horário mais próximo ao mais distante. Passa por todas as da fila antes de repetir; quem acabou de aparecer nos outros ciclos é pulado. Ordem de vez: próxima → em andamento → carrossel, um aviso por vez.
+
+## Tempo real, avisos e mídia
+- **Realtime:** a TV assina `programacao` e `ilustracoes`; mudanças chegam em instantes. Se a conexão cair, o último conteúdo continua na tela e, ao voltar, a TV ressincroniza; há também sincronização de segurança (a cada 30 s com Realtime fora, a cada 5 min normalmente). Não aparece “Atualizado às”.
+- **Dois ciclos de aviso em tela cheia, nunca juntos (um por vez, sem som):**
+  1. **PRÓXIMA REUNIÃO** (prioridade): aos 30 min do início e a cada **2 min**, 6 s cada, até começar.
+  2. **EM ANDAMENTO:** ao começar e a cada **3 min**, 5 s cada, até o horário de encerramento (`andamentoRepetirMinutos`, `andamentoDuracaoSeg`).
+  Se coincidirem, a PRÓXIMA vai primeiro e a EM ANDAMENTO entra logo depois. Avisos já exibidos não se repetem ao apertar F5.
+- **Detalhe do ciclo 1:** 30 min antes do início, **6 s**, e repete **a cada 2 min** até começar (título, horário e tempo restante; 13–15 avisos). Só reuniões de hoje. Sem duplicidade. Configurável em `destaque`.
+- **Próxima reunião** fica sempre destacada (EM SEGUIDA) e vira EM ANDAMENTO (AGORA) na hora.
+- **Fotos e vídeos:** passam **na mesma faixa da agenda (direita → esquerda)**, como cards normais, sem tela cheia nem destaque, na ordem cadastrada e em loop. Vídeo toca mudo e em repetição enquanto está na tela. Arquivo quebrado some da faixa. `midia.max` limita quantos circulam ao mesmo tempo.
+- **Dias seguintes** (amanhã e depois) nunca piscam; só os itens novos/reagendados **de hoje** têm o realce.
 
 ## Ajustes (`js/config.js`)
-`maxLinhas`, `maxConcluidas`, `avisoMinutos`, `cancelamentoVisivelMs`, `chamadaDuracaoMs`, `fpsMax` (use 30 em PC antigo), `velocidade`, `destaque.minutosAntes/duracaoSeg`.
+`maxLinhas`, `maxConcluidas`, `avisoMinutos`, `cancelamentoVisivelMs`, `chamadaDuracaoMs`, `fpsMax` (use 30 em PC antigo), `velocidade`, `destaque.avisoMinutos/repetirMinutos/duracaoSeg`, `midia.max`.
 O painel **não traz nenhuma reunião de exemplo**: tudo o que aparece vem do que você cadastra no administrador. Sem reuniões, a tela fica vazia.
 
 ## Testes realizados

@@ -48,14 +48,19 @@ body{font-family:'Plus Jakarta Sans',system-ui,'Segoe UI',Arial,sans-serif;color
 
 /* ===== Barras fixas (topo e base) ===== */
 .hud-topo{position:absolute;left:0;right:0;top:0;height:108px;padding:0 56px;display:flex;align-items:center;justify-content:space-between;color:#fff;z-index:5}
-.marca{display:flex;align-items:center;gap:16px}
-.marca-icone{width:60px;height:60px;border-radius:18px;background:#fff;color:var(--verde);display:flex;align-items:center;justify-content:center}
-.marca-nome{font-size:32px;font-weight:800;letter-spacing:-.5px}
-.marca-sub{font-size:20px;font-weight:600;color:#d6ece0}
-.relogio-bloco{display:flex;align-items:center;gap:28px}
-.data-pilula{display:inline-flex;align-items:center;height:48px;padding:0 24px;border-radius:999px;background:rgba(255,255,255,.14);font-size:26px;font-weight:700}
-.relogio{font-size:84px;font-weight:800;letter-spacing:-3px;line-height:1;font-variant-numeric:tabular-nums}
-.relogio .seg{font-size:38px;font-weight:600;color:#d6ece0;letter-spacing:0}
+/* símbolo da SEC: vidro bem leve (transparência suave, borda fina, sombra discreta) */
+.marca{display:flex;align-items:center}
+.marca-logo{display:block;width:76px;height:76px;padding:12px;box-sizing:border-box;border-radius:22px;object-fit:contain;
+  background:linear-gradient(150deg,rgba(255,255,255,.20),rgba(255,255,255,.07));
+  border:1px solid rgba(255,255,255,.30);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  box-shadow:0 8px 22px rgba(0,0,0,.20),inset 0 1px 0 rgba(255,255,255,.28)}
+.relogio-bloco{display:flex;align-items:center;gap:22px}
+.data-pilula{display:inline-flex;align-items:center;height:40px;padding:0 20px;border-radius:999px;font-size:20px;font-weight:700;
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.14)}
+.relogio{font-size:58px;font-weight:800;letter-spacing:-2px;line-height:1;font-variant-numeric:tabular-nums}
+.relogio .seg{font-size:24px;font-weight:600;color:#cfe6d8;letter-spacing:0;opacity:.85}
 
 .hud-base{position:absolute;left:0;right:0;bottom:0;height:44px;padding:0 56px;display:flex;align-items:center;justify-content:space-between;color:#cfe6d8;font-size:20px;font-weight:600;z-index:5}
 .legenda{display:flex;gap:30px}
@@ -138,7 +143,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,'Segoe UI',Arial,sans-serif;color
 .hero-agora .c-in{background:linear-gradient(150deg,#fff,#e3f3ea)}
 .hero-agora .c-barra{background:#2fae6b}
 
-.hero-seguinte .c-in{background:linear-gradient(150deg,#1f5a3f,#174831);border:2px solid rgba(255,255,255,.55);color:#fff}
+.hero-seguinte .c-in{background:linear-gradient(150deg,rgba(31,90,63,.94),rgba(23,72,49,.94));border:1.5px solid rgba(255,255,255,.55);color:#fff;box-shadow:0 26px 50px rgba(0,0,0,.34),0 4px 10px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.22)}
 .hero-seguinte .c-barra{background:rgba(255,255,255,.35)}
 .hero-seguinte .h-rot{color:#d6ece0}
 .hero-seguinte .h-tit{color:#fff}
@@ -159,13 +164,15 @@ body{font-family:'Plus Jakarta Sans',system-ui,'Segoe UI',Arial,sans-serif;color
 @keyframes fitaPisca{0%,100%{background:#d98a00}50%{background:#8a5500}}
 
 /* ===== Destaque periódico: próximas reuniões (abre e some) ===== */
-.proximas{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;pointer-events:none;
+.proximas{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;pointer-events:none;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
   opacity:0;visibility:hidden;background:rgba(7,26,18,.84);transition:opacity .6s var(--curva),visibility 0s .6s}
 .proximas.on{opacity:1;visibility:visible;transition:opacity .6s var(--curva),visibility 0s}
 .px-painel{width:1700px;transform:translateY(28px) scale(.95);transition:transform .8s var(--curva)}
 .proximas.on .px-painel{transform:none}
-.px-grande{display:grid;grid-template-columns:22px 1fr;border-radius:40px;overflow:hidden;background:linear-gradient(150deg,#fff,#e3f3ea);color:var(--texto);
-  box-shadow:0 40px 90px rgba(0,0,0,.5),0 6px 16px rgba(0,0,0,.25)}
+.px-grande{display:grid;grid-template-columns:22px 1fr;border-radius:40px;overflow:hidden;background:linear-gradient(150deg,rgba(255,255,255,.97),rgba(227,243,234,.95));color:var(--texto);
+  border:1.5px solid rgba(255,255,255,.65);
+  box-shadow:0 40px 90px rgba(0,0,0,.5),0 6px 16px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.9)}
 .px-barra{background:#2fae6b}
 .px-corpo{padding:64px 90px 70px;display:flex;flex-direction:column;gap:24px;min-width:0}
 .px-topo{display:flex;align-items:center;justify-content:space-between}
@@ -188,3 +195,26 @@ body{font-family:'Plus Jakarta Sans',system-ui,'Segoe UI',Arial,sans-serif;color
 @media (prefers-reduced-motion:reduce){
   .orb,.aneis,.ponto,.pt,.card.pulsa::after,.card.pulsa-ambar::after{animation:none}
 }
+
+/* ===== Fotos e vídeos: cards normais na faixa da agenda (sem moldura nem destaque) ===== */
+.t-M{width:360px;height:203px;z-index:2}
+.c-in.c-midia{display:block;background:#fff}
+.c-midia img,.c-midia video{display:block;width:100%;height:100%;object-fit:contain;background:#fff}
+
+/* Aviso EM ANDAMENTO: mesmo painel, só um ponto verde fixo antes do rótulo (sem piscar) */
+.px-grande.and .px-rot::before{content:"";display:inline-block;width:18px;height:18px;border-radius:50%;background:#2fae6b;margin-right:16px;vertical-align:middle}
+
+/* Carrossel: canceladas (vermelho, riscado) e concluídas (neutro) — fixos, sem piscar */
+.px-grande.canc{background:var(--vermelho-fundo)}
+.px-grande.canc .px-barra{background:#d94a4a}
+.px-grande.canc .px-rot,.px-grande.canc .px-hora{color:var(--vermelho)}
+.px-grande.canc .px-quando{background:var(--vermelho)}
+.px-grande.canc .px-nome{text-decoration:line-through;text-decoration-thickness:6px}
+.px-grande.conc .px-barra{background:#9db5a7}
+.px-grande.conc .px-rot,.px-grande.conc .px-hora,.px-grande.conc .px-nome{color:var(--cinza)}
+.px-grande.conc .px-quando{background:#6f8277}
+/* Outros dias na faixa: amarelo suave e FIXO (sem piscar) */
+.card[data-dia="1"][data-status=confirmada] .c-in,.card[data-dia="2"][data-status=confirmada] .c-in{background:var(--ambar-fundo)}
+.card[data-dia="1"][data-status=confirmada] .c-barra,.card[data-dia="2"][data-status=confirmada] .c-barra{background:var(--ambar-vivo)}
+.card[data-dia="1"][data-status=confirmada] .c-pil,.card[data-dia="2"][data-status=confirmada] .c-pil{background:var(--ambar);color:#fff}
+.card[data-dia="1"][data-status=confirmada] .c-hora,.card[data-dia="2"][data-status=confirmada] .c-hora{color:var(--ambar)}

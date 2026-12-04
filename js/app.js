@@ -22,6 +22,13 @@
     return { ano: +o.year, mes: +o.month, dia: +o.day, h: +o.hour, m: +o.minute, s: +o.second, sem: dia.getUTCDay() };
   }
 
+  /* ---------- dias: 0 = hoje, 1 = amanhã, 2 = depois de amanhã (calculado ao vivo pelo relógio de Bahia) ---------- */
+  var hojeStr = "";
+  function numDia(iso) { var p = String(iso).split("-"); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000; }
+  function somaDias(iso, n) { return new Date((numDia(iso) + n) * 86400000).toISOString().slice(0, 10); }
+  function diaDe(r) { return Math.round(numDia(r.data) - numDia(hojeStr)); }
+  function eHoje(r) { return diaDe(r) === 0; }
+
   function paraSeg(hhmm) { var p = hhmm.split(":"); return (+p[0]) * 3600 + (+p[1]) * 60; }
   function paraHora(seg) { seg = Math.round(seg / 60) * 60; return pad(Math.floor(seg / 3600) % 24) + ":" + pad(Math.floor(seg % 3600 / 60)); }
   function inicio(r) { return paraSeg(r.inicio); }
@@ -39,6 +46,7 @@
   /* ---------- dados ---------- */
   var reunioes = [];
   var proximoId = 100;
+  hojeStr = (function () { var b = bahia(); return b.ano + "-" + pad(b.mes) + "-" + pad(b.dia); })();
 
   function carregar() {
     reunioes = SB ? [] : [];
@@ -76,11 +84,12 @@
 
   /* ---------- estados ---------- */
   function achaProximo(t) {
-    var lista = reunioes.filter(function (r) { return !r.cancelada && t < inicio(r); });
+    var lista = reunioes.filter(function (r) { return eHoje(r) && !r.cancelada && t < inicio(r); });
     lista.sort(function (a, b) { return inicio(a) - inicio(b) || cmpId(a, b); });
     return lista[0] || null;
   }
   function estadoDe(r, t, prox) {
+    if (diaDe(r) > 0) return r.cancelada ? "cancelada" : r.pendente ? "pendente" : "confirmada";   // amanhã e depois: sem relógio
     if (r.cancelada) return "cancelada";
     if (t >= fim(r)) return "concluida";
     if (t >= inicio(r)) return "andamento";
@@ -89,21 +98,27 @@
     return "confirmada";
   }
   function emAndamento(t) {
-    var lista = reunioes.filter(function (r) { return !r.cancelada && t >= inicio(r) && t < fim(r); });
+    var lista = reunioes.filter(function (r) { return eHoje(r) && !r.cancelada && t >= inicio(r) && t < fim(r); });
     lista.sort(function (a, b) { return inicio(a) - inicio(b) || cmpId(a, b); });
     return lista[0] || null;
   }
+  /* Hoje e amanhã nunca são cortados para dar lugar ao 3º dia; o 3º dia só entra se sobrar espaço (maxLinhas). */
   function visiveis(t, ms) {
-    var lista = reunioes.filter(function (r) {
+    var hoje = reunioes.filter(function (r) {
+      if (!eHoje(r)) return false;
       if (r.cancelada) { return t < fim(r) || (r.canceladaEm ? ms - r.canceladaEm < C.cancelamentoVisivelMs : false); }
       return true;
     });
-    var concl = lista.filter(function (r) { return !r.cancelada && t >= fim(r); })
+    var concl = hoje.filter(function (r) { return !r.cancelada && t >= fim(r); })
       .sort(function (a, b) { return fim(b) - fim(a); })
       .slice(0, C.maxConcluidas).map(function (r) { return r.id; });
-    lista = lista.filter(function (r) { return r.cancelada || t < fim(r) || concl.indexOf(r.id) >= 0; });
-    lista.sort(function (a, b) { return inicio(a) - inicio(b) || a.titulo.localeCompare(b.titulo); });
-    return lista.slice(0, C.maxLinhas);
+    hoje = hoje.filter(function (r) { return r.cancelada || t < fim(r) || concl.indexOf(r.id) >= 0; });
+    var porHora = function (a, b) { return inicio(a) - inicio(b) || a.titulo.localeCompare(b.titulo); };
+    hoje.sort(porHora);
+    var amanha = reunioes.filter(function (r) { return diaDe(r) === 1; }).sort(porHora);
+    var base = hoje.concat(amanha).slice(0, 20);
+    var terceiro = (C.dias && C.dias.terceiroDia === false) ? [] : reunioes.filter(function (r) { return diaDe(r) === 2; }).sort(porHora);
+    return base.concat(terceiro.slice(0, Math.max(0, (C.maxLinhas || 9) - base.length)));
   }
 
   /* ---------- helpers de animação ---------- */
@@ -128,7 +143,6 @@
   function renderRelogio(t) {
     $("#hm").textContent = pad(Math.floor(t / 3600) % 24) + ":" + pad(Math.floor(t % 3600 / 60));
     $("#ss").textContent = ":" + pad(Math.floor(t % 60));
-    if (!SB) $("#atualizado").textContent = pad(Math.floor(t / 3600) % 24) + ":" + pad(Math.floor(t % 3600 / 60));
     var b = bahia();
     $("#data").textContent = diasSemana[b.sem] + " · " + b.dia + " de " + meses[b.mes - 1] + " de " + b.ano;
   }
@@ -145,6 +159,14 @@
     var m = v.match(/(\d{1,2}):(\d{2})/);
     return m ? pad(+m[1]) + ":" + m[2] : "";
   }
+  var SEM_CURTO = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
+  var SEM_LONGO = ["DOMINGO", "SEGUNDA-FEIRA", "TERÇA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SÁBADO"];
+  function dataCurta(iso) { var p = iso.split("-"); return p[2] + "/" + p[1]; }
+  function semanaDe(iso) { return new Date(numDia(iso) * 86400000).getUTCDay(); }
+  function rotuloDia(r) {                                  // "AMANHÃ · 04/12" · "SÁBADO · 05/12"
+    var d = diaDe(r);
+    return (d === 1 ? "AMANHÃ" : SEM_LONGO[semanaDe(r.data)]) + " · " + dataCurta(r.data);
+  }
   var ROTULO_TIPO = { reuniao: "REUNIÃO", atividade: "ATIVIDADE", evento: "EVENTO" };
   function mapearLinha(row) {
     var ini = hhmm(row.horario_inicio);
@@ -152,15 +174,16 @@
     var fimH = hhmm(row.horario_fim) || paraHora(paraSeg(ini) + 3600);
     var sit = String(row.situacao || "confirmada");
     return {
-      id: row.id, inicio: ini, fim: fimH,
+      id: row.id, data: String(row.data || dataHoje()).slice(0, 10), inicio: ini, fim: fimH,
       titulo: row.titulo || "(sem título)", tipo: ROTULO_TIPO[row.tipo] || String(row.tipo || "REUNIÃO").toUpperCase(), local: row.local || "",
       antes: sit === "reagendada" && row.horario_anterior ? hhmm(row.horario_anterior) : "",
       cancelada: sit === "cancelada", pendente: sit === "nova" || sit === "reagendada", situacao: sit
     };
   }
   function buscarSupabase() {
-    var url = SB.url.replace(/\/$/, "") + "/rest/v1/programacao?select=id,titulo,tipo,local,horario_inicio,horario_fim,situacao,horario_anterior" +
-      "&data=eq." + dataHoje() + "&ativo=eq.true&order=horario_inicio.asc,ordem.asc";
+    var hoje = dataHoje();
+    var url = SB.url.replace(/\/$/, "") + "/rest/v1/programacao?select=id,data,titulo,tipo,local,horario_inicio,horario_fim,situacao,horario_anterior" +
+      "&data=gte." + hoje + "&data=lte." + somaDias(hoje, 2) + "&ativo=eq.true&order=data.asc,horario_inicio.asc,ordem.asc";
     var ctl = window.AbortController ? new AbortController() : null;
     var tmo = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
     return fetch(url, { headers: { apikey: SB.chave, Authorization: "Bearer " + SB.chave }, signal: ctl ? ctl.signal : undefined, cache: "no-store" })
@@ -181,6 +204,7 @@
         reunioes.push(n); return;
       }
       r.titulo = n.titulo; r.tipo = n.tipo; r.local = n.local;
+      if (r.data !== n.data) { r.data = n.data; r._marca = true; r._flash = "reagendada"; }
       if (r.inicio !== n.inicio || r.fim !== n.fim) {                 // reagendada
         r.antes = r.antes || r.inicio; r.inicio = n.inicio; r.fim = n.fim;
         r._marca = true; r._flash = "reagendada";
@@ -193,15 +217,47 @@
       r.pendente = n.pendente;
     });
   }
+  /* ---------- sincronização: tempo real (Supabase Realtime) + busca de segurança ----------
+     - Qualquer mudança em programacao/ilustracoes chega na hora pelo Realtime (WebSocket).
+     - Se o Realtime cair, a TV continua mostrando o último conteúdo e busca a cada 30 s até voltar.
+     - Com o Realtime ligado, ainda há uma busca de segurança a cada 5 min (intervaloMs).
+     - Respostas antigas nunca sobrescrevem dados mais novos (numeração das buscas). */
+  var seqBusca = 0, seqAplicada = 0, rtOk = false, tDeb = null, semConexao = false;
+  function marcaConexao(ok) {
+    semConexao = !ok;
+    $("#statusConexao").textContent = ok ? "" : "Sem conexão · mantendo dados anteriores";
+  }
   function atualizarDados() {
-    buscarSupabase().then(function (remotos) {
+    var minha = ++seqBusca;
+    return buscarSupabase().then(function (remotos) {
+      if (minha < seqAplicada) return;                 // resposta velha: descarta
+      seqAplicada = minha;
       sincronizar(remotos);
-      var b = bahia();
-      $("#atualizado").textContent = pad(b.h) + ":" + pad(b.m);
-      $("#statusConexao").textContent = "";
-    }).catch(function () {
-      $("#statusConexao").textContent = "Sem conexão · mantendo dados anteriores · ";   // mantém o que já está na tela
-    });
+      marcaConexao(true);
+    }).catch(function () { marcaConexao(false); });     // mantém o que já está na tela
+  }
+  function agendarDados() { clearTimeout(tDeb); tDeb = setTimeout(atualizarDados, 150); }
+  function agendarMidia() { clearTimeout(agendarMidia.t); agendarMidia.t = setTimeout(atualizarMidia, 150); }
+  function iniciarRealtime() {
+    if (!window.supabase || !window.supabase.createClient) return;
+    try {
+      var cli = window.supabase.createClient(SB.url, SB.chave, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+      cli.channel("tv-sec")
+        .on("postgres_changes", { event: "*", schema: "public", table: "programacao" }, agendarDados)
+        .on("postgres_changes", { event: "*", schema: "public", table: "ilustracoes" }, agendarMidia)
+        .subscribe(function (st) {
+          rtOk = st === "SUBSCRIBED";
+          if (rtOk) { atualizarDados(); atualizarMidia(); }   // ao (re)conectar, sincroniza o que pode ter se perdido
+        });
+    } catch (e) { rtOk = false; }
+  }
+  var contSeg = 0, diaVisto = dataHoje();
+  function vigiaSync() {                                // roda a cada 30 s
+    contSeg++;
+    var virouDia = diaVisto !== dataHoje();
+    if (virouDia) diaVisto = dataHoje();
+    var segura = Math.max(1, Math.round((SB.intervaloMs || 300000) / 30000));
+    if (virouDia || !rtOk || semConexao || contSeg % segura === 0) { atualizarDados(); atualizarMidia(); }
   }
 
 
@@ -239,7 +295,8 @@
     B:  { w: 470, h: 226 },   // EM SEGUIDA (com AGORA na tela)
     C1: { w: 430, h: 196 },   // cancelada / nova / reagendada / em andamento
     C2: { w: 380, h: 176 },   // confirmada / próxima
-    D:  { w: 320, h: 132 }    // concluída (menor)
+    D:  { w: 320, h: 132 },   // concluída (menor)
+    M:  { w: 360, h: 203 }    // foto ou vídeo (16:9), mesma faixa da agenda
   };
   var cards = {};           // chave -> card
   var lista = [];           // cards em ordem (para o laço de movimento)
@@ -281,11 +338,12 @@
   }
   // escolhe a faixa e o ponto de entrada: o maior vão livre, de preferência já à vista
   function posicionar(c) {
-    var f = c.hero ? 0 : faixaMenosCheia(), F = FAIXAS[f], melhor = null, melhorVis = false, melhorNota = -Infinity;
+    var f = c.hero ? 0 : c.media ? 1 : faixaMenosCheia(), F = FAIXAS[f], melhor = null, melhorVis = false, melhorNota = -Infinity;
     for (var tent = 0; tent < 6 && melhor === null; tent++) {
       for (var u = -ENTRADA; u < F.anel - ENTRADA; u += 12) {
         var s = folga(f, u, c.w, c);
         if (s < 0) continue;
+        if (c.media) { melhor = u; break; }                    // mídia: primeiro encaixe, mantém a ordem cadastrada
         var vis = visivelEm(f, u, c.w), nota = Math.min(s, 500) + Math.random() * 40;
         if ((vis && !melhorVis) || (vis === melhorVis && nota > melhorNota)) { melhor = u; melhorVis = vis; melhorNota = nota; }
       }
@@ -335,12 +393,14 @@
 
   /* ---------- conteúdo dos cards ---------- */
   function htmlReuniao(r, est) {
-    var pil = est === "concluida" ? SVG_CHECK + ROTULO[est]
+    var futuro = diaDe(r) > 0;
+    var pil = futuro && est === "confirmada" ? (diaDe(r) === 1 ? "AMANHÃ" : SEM_CURTO[semanaDe(r.data)])
+      : est === "concluida" ? SVG_CHECK + ROTULO[est]
       : est === "cancelada" ? SVG_X + ROTULO[est]
       : est === "andamento" ? '<span class="pt"></span>' + ROTULO[est]
       : est === "pendente" ? (r.antes ? "Reagendada" : "Nova reunião")
       : ROTULO[est];
-    var meta = (r.tipo || "REUNIÃO").toUpperCase() + (r.antes ? " · ANTES " + r.antes : "");
+    var meta = (futuro ? rotuloDia(r) + " · " : "") + (r.tipo || "REUNIÃO").toUpperCase() + (r.antes ? " · ANTES " + r.antes : "");
     return '<div class="c-in"><div class="c-barra"></div><div class="c-corpo">' +
       '<div class="c-topo"><span class="c-hora">' + esc(r.inicio) + '<small> – ' + esc(r.fim) + '</small></span><span class="c-pil">' + pil + '</span></div>' +
       '<div class="c-tit">' + esc(r.titulo) + '</div>' +
@@ -370,6 +430,7 @@
 
   function efeito(c, r) {
     var inner = c.el.firstElementChild; if (!inner || !r._flash) return;
+    if (diaDe(r) > 0) { r._flash = null; return; }          // amanhã e depois: nunca piscam
     if (r._flash === "nova" || r._flash === "reagendada") {
       anima(inner, [{ backgroundColor: "#ffd24a" }], { duration: 800, iterations: 6, direction: "alternate" });
     } else if (r._flash === "cancelada") {
@@ -428,22 +489,27 @@
       var tier = est === "concluida" ? "D" : (est === "cancelada" || est === "pendente" || est === "andamento") ? "C1" : "C2";
       if (!c) { c = criarCard(chave, ""); c.novo = true; }
       definirTier(c, tier);
-      var sig = [r.id, r.inicio, r.fim, est, r.titulo, r.local, r.tipo, r.antes].join("|");
+      var dd = diaDe(r), sig = [r.id, r.data, dd, r.inicio, r.fim, est, r.titulo, r.local, r.tipo, r.antes].join("|");
       if (c.sig !== sig) {
         c.el.innerHTML = htmlReuniao(r, est); c.sig = sig;
         c.el.setAttribute("data-status", est);
+        c.el.setAttribute("data-dia", dd);
         if (c.novo) { entrar(c); c.novo = false; }
-        c.el.classList.toggle("pulsa-ambar", est === "pendente");
-        if (c.estAnt && c.estAnt !== est) anima(c.el.firstElementChild, [{ transform: "scale(.94)" }, { transform: "scale(1.04)", offset: .5 }, { transform: "scale(1)" }], { duration: 700, easing: "ease-out" });
+        c.el.classList.toggle("pulsa-ambar", est === "pendente" && dd === 0);
+        if (c.estAnt && c.estAnt !== est && dd === 0) anima(c.el.firstElementChild, [{ transform: "scale(.94)" }, { transform: "scale(1.04)", offset: .5 }, { transform: "scale(1)" }], { duration: 700, easing: "ease-out" });
         c.estAnt = est;
       }
       efeito(c, r);
       querer[chave] = true;
     });
 
+    // --- fotos e vídeos publicados (cards normais na faixa da agenda) ---
+    sincronizarMidiaCards(querer);
+
     // --- remove o que saiu ---
     lista.slice().forEach(function (c) { if (!querer[c.chave]) removerCard(c); });
     primeiraVez = false;
+    ritmoVideos();
   }
 
   function chamar(c) {
@@ -501,14 +567,52 @@
 
   /* ---------- destaque periódico: abre as próximas reuniões, mostra e some ---------- */
   var DEST = C.destaque || {};
-  var elProx = $("#proximas"), proxAberto = false, proxSig = "", tDestFecha = null;
+  var elProx = $("#proximas"), proxAberto = false, proxSig = "", tDestFecha = null, proxModo = "prox", proxCat = "", ultimoFecha = 0, ultimoMostrado = {};
 
   function proximaUma(t) {
-    return reunioes.filter(function (r) { return !r.cancelada && t < inicio(r); })
+    return reunioes.filter(function (r) { return eHoje(r) && !r.cancelada && t < inicio(r); })
       .sort(function (a, b) { return inicio(a) - inicio(b) || cmpId(a, b); })[0] || null;
   }
+  var proxAlvo = null;
+  function desenharAndamento(t) {                          // aviso do ciclo EM ANDAMENTO (verde, "termina em …")
+    var r = proxAlvo ? achar(proxAlvo) : null;
+    if (!r || !eHoje(r) || r.cancelada || t >= fim(r)) return;
+    var sig = "A|" + [r.id, r.inicio, r.fim, r.titulo, r.local, r.tipo, r.pendente, r.antes, tempoTexto(fim(r) - t)].join("|");
+    if (sig === proxSig) return;
+    proxSig = sig;
+    var meta = (r.tipo || "REUNIÃO").toUpperCase() + (r.antes ? " · ANTES " + r.antes : "");
+    elProx.innerHTML = '<div class="px-painel"><div class="px-grande and' + (r.pendente ? ' pend' : '') + '"><div class="px-barra"></div><div class="px-corpo">' +
+      '<div class="px-topo"><span class="px-rot">EM ANDAMENTO</span><span class="px-quando">termina em ' + tempoTexto(fim(r) - t) + '</span></div>' +
+      '<div class="px-hora">' + esc(r.inicio) + '<small> – ' + esc(r.fim) + '</small></div>' +
+      '<div class="px-nome">' + esc(r.titulo) + '</div>' +
+      '<div class="px-local">' + esc(r.local) + '<em>' + esc(meta) + '</em></div></div></div></div>';
+  }
+  /* Aviso do CARROSSEL: uma reunião por vez, no estilo do painel, conforme a categoria (and/prox/outro/cancel/conc). */
+  function desenharCarrossel(t) {
+    var r = proxAlvo ? achar(proxAlvo) : null;
+    if (!r) return;
+    var cat = proxCat, d = diaDe(r), rot, quando, cls = "";
+    if (cat === "and") { rot = "EM ANDAMENTO"; quando = "termina em " + tempoTexto(Math.max(0, fim(r) - t)); }
+    else if (cat === "prox") { rot = "PRÓXIMA REUNIÃO"; quando = "em " + tempoTexto(Math.max(0, inicio(r) - t)); }
+    else if (cat === "cancel") { rot = "CANCELADA"; quando = d > 0 ? rotuloDia(r) : "cancelada"; cls = " canc"; }
+    else if (cat === "conc") { rot = "CONCLUÍDA"; quando = "encerrou às " + r.fim; cls = " conc"; }
+    else if (d > 0) { rot = rotuloDia(r); quando = "às " + r.inicio; cls = " pend"; }                 // outros dias: amarelo, fixo
+    else { rot = "HOJE"; quando = "em " + tempoTexto(Math.max(0, inicio(r) - t)); }
+    if (cat !== "cancel" && cat !== "conc" && r.pendente && d === 0) cls += " pend";
+    var sig = "C|" + [cat, r.id, r.inicio, r.fim, r.titulo, r.local, r.tipo, r.antes, quando].join("|");
+    if (sig === proxSig) return;
+    proxSig = sig;
+    var meta = (r.tipo || "REUNIÃO").toUpperCase() + (r.antes ? " · ANTES " + r.antes : "");
+    elProx.innerHTML = '<div class="px-painel"><div class="px-grande' + cls + '"><div class="px-barra"></div><div class="px-corpo">' +
+      '<div class="px-topo"><span class="px-rot">' + esc(rot) + '</span><span class="px-quando">' + esc(quando) + '</span></div>' +
+      '<div class="px-hora">' + esc(r.inicio) + '<small> – ' + esc(r.fim) + '</small></div>' +
+      '<div class="px-nome">' + esc(r.titulo) + '</div>' +
+      '<div class="px-local">' + esc(r.local) + '<em>' + esc(meta) + '</em></div></div></div></div>';
+  }
   function desenharProximas(t) {
-    var r = proximaUma(t);
+    if (proxModo === "car") { desenharCarrossel(t); return; }
+    if (proxModo === "and") { desenharAndamento(t); return; }
+    var r = (proxAlvo && achar(proxAlvo) && eHoje(achar(proxAlvo)) && !achar(proxAlvo).cancelada && t < inicio(achar(proxAlvo))) ? achar(proxAlvo) : proximaUma(t);
     var sig = r ? [r.id, r.inicio, r.fim, r.titulo, r.local, r.tipo, r.pendente, r.antes, tempoTexto(inicio(r) - t)].join("|") : "-";
     if (sig === proxSig) return;
     proxSig = sig;
@@ -523,31 +627,151 @@
     } else corpo = '<div class="px-vazio">Sem mais reuniões hoje</div>';
     elProx.innerHTML = '<div class="px-painel">' + corpo + '</div>';
   }
-  function abrirProximas() {
-    if (!elProx || proxAberto || pausadoReinicio) return;
+  function abrirProximas(id, modo, cat) {
+    if (!elProx || proxAberto || pausadoReinicio) return;     // nunca dois avisos ao mesmo tempo
+    proxModo = modo === "and" ? "and" : modo === "car" ? "car" : "prox"; proxCat = cat || "";
+    proxAlvo = id || null;
+    var ra = id ? achar(id) : null; if (ra) ultimoMostrado[chaveR(ra)] = Date.now();
     proxSig = ""; desenharProximas(agoraSeg());
     proxAberto = true; elProx.classList.add("on");
     clearTimeout(tDestFecha);
-    tDestFecha = setTimeout(fecharProximas, (DEST.duracaoSeg || 7) * 1000);
+    var seg = proxModo === "and" ? (DEST.andamentoDuracaoSeg || 5) : proxModo === "car" ? (DEST.carrosselDuracaoSeg || 6) : (DEST.duracaoSeg || 6);
+    tDestFecha = setTimeout(fecharProximas, seg * 1000);
   }
   function fecharProximas() {
-    proxAberto = false; clearTimeout(tDestFecha);
+    proxAberto = false; clearTimeout(tDestFecha); proxAlvo = null; proxModo = "prox"; proxCat = ""; ultimoFecha = Date.now();
     if (elProx) elProx.classList.remove("on");
   }
-  // abre quando a próxima reunião chega em cada marco (ex.: faltando 10 min e faltando 5 min)
-  var proxVistos = {};
+  /* Aviso de tela inteira: aos 30 min do início e depois a cada 4 min, até a reunião começar.
+     Tudo calculado pelo relógio e pelos horários cadastrados; cada (reunião, horário, aviso) aparece uma só vez.
+     Com duas reuniões próximas, os avisos entram um após o outro (nunca dois ao mesmo tempo). */
+  var proxVistos = {}, CHAVE_VISTOS = "tvsec.vistos." + hojeStr;
+  try { var salvo = sessionStorage.getItem(CHAVE_VISTOS); if (salvo) proxVistos = JSON.parse(salvo) || {}; } catch (e) {}   // F5 não repete avisos já exibidos
+  function marcarVisto(chave) {
+    proxVistos[chave] = true;
+    try { sessionStorage.setItem(CHAVE_VISTOS, JSON.stringify(proxVistos)); } catch (e) {}
+  }
   function verificarProximas(t) {
-    if (!elProx || DEST.ativo === false) return;
-    var p = proximaUma(t); if (!p) return;
-    var falta = (inicio(p) - t) / 60, marcos = DEST.minutosAntes || [10, 5], abrir = false;
-    marcos.forEach(function (m) {
-      var k = p.id + "|" + p.inicio + "|" + m;
-      if (falta <= m && !proxVistos[k]) { proxVistos[k] = true; abrir = true; }
+    if (!elProx || DEST.ativo === false || proxAberto) return;
+    if (Date.now() - ultimoFecha < 700) return;                // respiro entre dois avisos em fila
+    var i, r, k, chave;
+    /* CICLO 1 — PRÓXIMAS (prioridade): aos 30 min e a cada 2 min até começar. */
+    var antes = (DEST.avisoMinutos || 30) * 60, rep = (DEST.repetirMinutos || 2) * 60;
+    var cand = reunioes.filter(function (x) { return eHoje(x) && !x.cancelada && t < inicio(x) && inicio(x) - t <= antes; })
+      .sort(function (a, b) { return inicio(a) - inicio(b) || cmpId(a, b); });
+    for (i = 0; i < cand.length; i++) {
+      r = cand[i]; k = Math.floor((antes - (inicio(r) - t)) / rep); chave = r.id + "|" + r.data + "|" + r.inicio + "|" + k;
+      if (!proxVistos[chave]) { marcarVisto(chave); abrirProximas(r.id, "prox"); return; }
+    }
+    /* CICLO 2 — EM ANDAMENTO: ao começar e a cada 3 min até o fim. Só entra quando não há aviso de PRÓXIMA devido;
+       se coincidirem, a próxima vai primeiro e este espera a vez (a janela de 3 min comporta a espera). */
+    var repA = (DEST.andamentoRepetirMinutos || 3) * 60;
+    var and = reunioes.filter(function (x) { return eHoje(x) && !x.cancelada && t >= inicio(x) && t < fim(x); })
+      .sort(function (a, b) { return inicio(a) - inicio(b) || cmpId(a, b); });
+    for (i = 0; i < and.length; i++) {
+      r = and[i]; k = Math.floor((t - inicio(r)) / repA); chave = "A|" + r.id + "|" + r.data + "|" + r.inicio + "|" + k;
+      if (!proxVistos[chave]) { marcarVisto(chave); abrirProximas(r.id, "and"); return; }
+    }
+    /* CICLO 3 — CARROSSEL: a cada 2 min mostra uma reunião, mesmo sem nenhum evento próximo (a TV nunca fica minutos sem programação). */
+    if (DEST.carrossel !== false) carrossel(t);
+  }
+
+  /* Carrossel: ordem de prioridade fixa — 1) em andamento, 2) próximas (≤ 30 min), 3) demais (hoje mais tarde e outros dias),
+     4) canceladas, 5) concluídas; dentro de cada grupo, do horário mais próximo para o mais distante.
+     A cada 2 min mostra o PRIMEIRO da fila que ainda não passou na rodada; quando todos passaram, recomeça (nada repete enquanto há outros).
+     Só roda quando nenhum outro aviso está na tela (os ciclos de próxima/em andamento têm vez primeiro). */
+  var carVistos = {}, carSlot = -1;
+  function chaveR(r) { return r.id + "|" + r.data + "|" + r.inicio; }
+  function filaCarrossel(t, ms) {
+    var antes = (DEST.avisoMinutos || 30) * 60, A = [], P = [], O = [], X = [], K = [];
+    reunioes.forEach(function (r) {
+      var d = diaDe(r);
+      if (d < 0 || d > 2) return;
+      if (r.cancelada) { if (d > 0 || t < fim(r) || (r.canceladaEm && ms - r.canceladaEm < C.cancelamentoVisivelMs)) X.push(r); return; }
+      if (d > 0) { O.push(r); return; }
+      if (t >= fim(r)) K.push(r);
+      else if (t >= inicio(r)) A.push(r);
+      else if (inicio(r) - t <= antes) P.push(r);
+      else O.push(r);
     });
-    if (abrir) abrirProximas();
+    var porHora = function (a, b) { return (a.data < b.data ? -1 : a.data > b.data ? 1 : 0) || inicio(a) - inicio(b) || cmpId(a, b); };
+    A.sort(porHora); P.sort(porHora); O.sort(porHora); X.sort(porHora);
+    K.sort(function (a, b) { return fim(b) - fim(a) || cmpId(a, b); });      // concluída mais recente primeiro
+    var tag = function (arr, cat) { return arr.map(function (r) { return { r: r, cat: cat }; }); };
+    return tag(A, "and").concat(tag(P, "prox"), tag(O, "outro"), tag(X, "cancel"), tag(K, "conc"));
+  }
+  function carrossel(t) {
+    var slot = Math.floor(t / ((DEST.carrosselMinutos || 2) * 60));
+    if (slot === carSlot) return;
+    var ms = performance.now(), fila = filaCarrossel(t, ms);
+    if (!fila.length) return;                                                  // nada para mostrar (ex.: dados ainda carregando): não gasta a vez
+    carSlot = slot;
+    var pend = fila.filter(function (x) { return !carVistos[chaveR(x.r)]; });
+    if (!pend.length) { carVistos = {}; pend = fila; }                         // rodada completa: recomeça pela prioridade
+    var agora = Date.now();
+    var pick = pend.filter(function (x) { var u = ultimoMostrado[chaveR(x.r)]; return !u || agora - u > 60000; })[0] || pend[0];   // evita repetir quem acabou de aparecer
+    carVistos[chaveR(pick.r)] = true;
+    abrirProximas(pick.r.id, "car", pick.cat);
   }
 
   var pausadoReinicio = false;
+
+  /* ---------- fotos e vídeos (aba Ilustrações do administrador) ----------
+     Passam na MESMA faixa da agenda (direita → esquerda), como cards normais, sem destaque:
+     entram na ordem cadastrada, em loop contínuo, junto com as reuniões.
+     Vídeo toca mudo e em repetição só enquanto está na tela. Arquivo quebrado é retirado. */
+  var MID = C.midia || {};
+  var midias = [], midiaAssin = "", quebradas = {};
+  function urlMidia(m) { return SB.url.replace(/\/$/, "") + "/storage/v1/object/public/ilustracoes/" + String(m.arquivo_path).split("/").map(encodeURIComponent).join("/"); }
+  function buscarMidia() {
+    var url = SB.url.replace(/\/$/, "") + "/rest/v1/ilustracoes?select=id,titulo,tipo,arquivo_path,ordem,atualizado_em&publicado=eq.true&order=ordem.asc,criado_em.asc";
+    var ctl = window.AbortController ? new AbortController() : null, tmo = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+    return fetch(url, { headers: { apikey: SB.chave, Authorization: "Bearer " + SB.chave }, signal: ctl ? ctl.signal : undefined, cache: "no-store" })
+      .then(function (r) { clearTimeout(tmo); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+  }
+  function atualizarMidia() {
+    return buscarMidia().then(function (rows) {
+      var assin = JSON.stringify(rows);
+      if (assin === midiaAssin) return;
+      midiaAssin = assin; midias = rows;
+    }).catch(function () { /* mantém as mídias já carregadas */ });
+  }
+  function htmlMidia(m, chave) {
+    var u = urlMidia(m);
+    var tag = m.tipo === "video"
+      ? '<video src="' + u + '" muted loop playsinline preload="auto" data-k="' + chave + '"></video>'
+      : '<img alt="" src="' + u + '" data-k="' + chave + '">';
+    return '<div class="c-in c-midia">' + tag + '</div>';
+  }
+  arena.addEventListener("error", function (e) {            // arquivo que não abre: some da faixa (volta se o administrador trocar o arquivo)
+    var k = e.target && e.target.getAttribute && e.target.getAttribute("data-k");
+    if (k && cards[k]) quebradas[k] = cards[k].path;
+  }, true);
+  function sincronizarMidiaCards(querer) {
+    var lista2 = midias.slice(0, MID.max || 12).reverse();   // a 1ª da ordem entra primeiro na faixa
+    lista2.forEach(function (m) {
+      var chave = "m" + m.id;
+      if (quebradas[chave] && quebradas[chave] === m.arquivo_path) return;
+      var c = cards[chave];
+      if (!c) { c = criarCard(chave, "card-midia"); c.media = true; c.novo = true; }
+      definirTier(c, "M");
+      var sig = [m.id, m.arquivo_path, m.tipo, m.atualizado_em].join("|");
+      if (c.sig !== sig) {
+        c.el.innerHTML = htmlMidia(m, chave); c.sig = sig; c.path = m.arquivo_path;
+        c.videoEl = c.el.querySelector("video"); if (c.videoEl) c.videoEl.muted = true;
+        if (c.novo) { entrar(c); c.novo = false; }
+      }
+      querer[chave] = true;
+    });
+  }
+  function ritmoVideos() {                                  // vídeo só roda quando está à vista (poupa a TV)
+    lista.forEach(function (c) {
+      if (!c.videoEl) return;
+      var x = xDe(c), vis = x + c.w > 0 && x < PALCO_W;
+      if (vis && c.videoEl.paused) { var pr = c.videoEl.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      else if (!vis && !c.videoEl.paused) c.videoEl.pause();
+    });
+  }
 
   /* ---------- laço de dados (4x por segundo; o movimento é outro laço) ---------- */
   function tick() {
@@ -555,6 +779,7 @@
     var dt = (ms - ultimoMs) / 1000;
     ultimoMs = ms;
 
+    hojeStr = dataHoje();
     var t = agoraSeg();
     renderRelogio(t);
 
@@ -578,8 +803,11 @@
   tick();
   setInterval(tick, 250);
   requestAnimationFrame(quadro);
-  if (SB) {                                            // dados reais: busca já e repete a cada 2 min
+  if (SB) {                                            // dados reais: busca já, liga o tempo real e vigia a conexão
     atualizarDados();
-    setInterval(atualizarDados, SB.intervaloMs || 120000);
+    atualizarMidia();
+    iniciarRealtime();
+    setInterval(vigiaSync, 30000);
+    window.addEventListener("online", function () { atualizarDados(); atualizarMidia(); });
   }
 })();
