@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV SEC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+
+<!-- O "palco" tem sempre 1920x1080 e é ampliado/reduzido para caber em qualquer TV -->
+<div class="palco" id="palco">
+
+  <!-- Fundo com profundidade: esferas e anéis que derivam lentamente -->
+  <div class="fundo" aria-hidden="true">
+    <span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span>
+    <svg class="aneis" width="900" height="900" viewBox="0 0 900 900" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="2">
+      <circle cx="450" cy="450" r="170"/><circle cx="450" cy="450" r="280"/><circle cx="450" cy="450" r="390"/><circle cx="450" cy="450" r="440"/>
+    </svg>
+  </div>
+
+  <!-- Barra superior: marca, data e relógio -->
+  <header class="hud-topo">
+    <div class="marca" aria-label="SEC"><img class="marca-logo" src="img/logo.png" alt="" width="52" height="52"></div>
+    <div class="relogio-bloco">
+      <div class="data-pilula" id="data"></div>
+      <div class="relogio"><span id="hm">00:00</span><span class="seg" id="ss">:00</span></div>
+    </div>
+  </header>
+
+  <!-- Arena: os cards atravessam a tela em faixas horizontais aqui -->
+  <div class="arena" id="arena"></div>
+
+  <!-- Destaque periódico: abre mostrando a próxima reunião em grande e some sozinho -->
+  <div class="proximas" id="proximas" aria-live="polite"></div>
+
+  <!-- Barra inferior: legenda e estado da conexão -->
+  <footer class="hud-base">
+    <div class="legenda">
+      <span><i class="lg verde"></i>Em andamento</span>
+      <span><i class="lg verm"></i>Cancelada</span>
+      <span><i class="lg ambar"></i>Nova / reagendada</span>
+    </div>
+    <div class="atualiza"><span id="statusConexao"></span></div>
+  </footer>
+
+  <div class="cortina" id="cortina"></div>
+</div>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
