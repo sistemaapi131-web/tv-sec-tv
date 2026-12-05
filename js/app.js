@@ -296,7 +296,7 @@
     C1: { w: 430, h: 196 },   // cancelada / nova / reagendada / em andamento
     C2: { w: 380, h: 176 },   // confirmada / próxima
     D:  { w: 320, h: 132 },   // concluída (menor)
-    M:  { w: 360, h: 203 }    // foto ou vídeo (16:9), mesma faixa da agenda
+    M:  { w: 456, h: 256 }    // foto ou vídeo (16:9), mesma faixa da agenda (altura máxima da faixa)
   };
   var cards = {};           // chave -> card
   var lista = [];           // cards em ordem (para o laço de movimento)
@@ -326,6 +326,17 @@
     }
     return menor;
   }
+  // linhas 2 e 3 misturadas: cada tipo (reunião, foto, vídeo) é repartido por igual entre as duas, alternando
+  function faixaPorTipo(c) {
+    var kind = c.kind || "r", n = { 1: 0, 2: 0 }, tot = { 1: 0, 2: 0 };
+    lista.forEach(function (o) {
+      if (o === c || o.saindo || o.hero || !(o.f === 1 || o.f === 2)) return;
+      tot[o.f]++; if ((o.kind || "r") === kind) n[o.f]++;
+    });
+    if (n[1] !== n[2]) return n[1] < n[2] ? 1 : 2;
+    if (tot[1] !== tot[2]) return tot[1] < tot[2] ? 1 : 2;
+    return 1;
+  }
   function faixaMenosCheia() {
     var melhor = 1, menor = Infinity;
     for (var f = 1; f < FAIXAS.length; f++) {
@@ -338,7 +349,7 @@
   }
   // escolhe a faixa e o ponto de entrada: o maior vão livre, de preferência já à vista
   function posicionar(c) {
-    var f = c.hero ? 0 : c.media ? 1 : faixaMenosCheia(), F = FAIXAS[f], melhor = null, melhorVis = false, melhorNota = -Infinity;
+    var f = c.hero ? 0 : faixaPorTipo(c), F = FAIXAS[f], melhor = null, melhorVis = false, melhorNota = -Infinity;
     for (var tent = 0; tent < 6 && melhor === null; tent++) {
       for (var u = -ENTRADA; u < F.anel - ENTRADA; u += 12) {
         var s = folga(f, u, c.w, c);
@@ -552,7 +563,9 @@
       F = FAIXAS[c.f];
       var alvo = F.top + c.yf * (F.h - c.h);                     // altura fixa na faixa (só acomoda mudança de tamanho)
       c.y += (alvo - c.y) * Math.min(1, dt * 3);
-      c.el.style.transform = "translate3d(" + xDe(c).toFixed(2) + "px," + c.y.toFixed(2) + "px,0)";
+      c.el.style.transform = c.media
+        ? "translate3d(" + Math.round(xDe(c)) + "px," + Math.round(c.y) + "px,0)"   // mídia em pixel inteiro: nítida (sem reamostragem)
+        : "translate3d(" + xDe(c).toFixed(2) + "px," + c.y.toFixed(2) + "px,0)";
     }
   }
 
@@ -627,15 +640,16 @@
     } else corpo = '<div class="px-vazio">Sem mais reuniões hoje</div>';
     elProx.innerHTML = '<div class="px-painel">' + corpo + '</div>';
   }
-  function abrirProximas(id, modo, cat) {
+  function abrirProximas(id, modo, cat, segFixo) {
     if (!elProx || proxAberto || pausadoReinicio) return;     // nunca dois avisos ao mesmo tempo
+    if (midAberto) fecharMidia(true);                          // aviso de reunião sempre passa na frente da foto/vídeo em destaque
     proxModo = modo === "and" ? "and" : modo === "car" ? "car" : "prox"; proxCat = cat || "";
     proxAlvo = id || null;
     var ra = id ? achar(id) : null; if (ra) ultimoMostrado[chaveR(ra)] = Date.now();
     proxSig = ""; desenharProximas(agoraSeg());
     proxAberto = true; elProx.classList.add("on");
     clearTimeout(tDestFecha);
-    var seg = proxModo === "and" ? (DEST.andamentoDuracaoSeg || 5) : proxModo === "car" ? (DEST.carrosselDuracaoSeg || 6) : (DEST.duracaoSeg || 6);
+    var seg = segFixo || (proxModo === "and" ? (DEST.andamentoDuracaoSeg || 5) : proxModo === "car" ? (DEST.carrosselDuracaoSeg || 6) : (DEST.duracaoSeg || 6));
     tDestFecha = setTimeout(fecharProximas, seg * 1000);
   }
   function fecharProximas() {
@@ -653,8 +667,25 @@
   }
   function verificarProximas(t) {
     if (!elProx || DEST.ativo === false || proxAberto) return;
-    if (Date.now() - ultimoFecha < 700) return;                // respiro entre dois avisos em fila
+    if (Date.now() - ultimoFecha < (DEST.intervaloMinSeg != null ? DEST.intervaloMinSeg : 90) * 1000) return;   // intervalo mínimo (1 min 30 s) entre o fim de um aviso e o início do próximo
     var i, r, k, chave;
+    /* CICLO 0 — CANCELADAS (hoje) em tela inteira: avisa na hora em que o cancelamento chega e repete a cada
+       4 min enquanto o cancelamento estiver visível (10 min). Cancelamento já existente ao ligar a TV só avisa
+       dentro dos 30 min que antecedem o horário, para não repetir o dia todo. Cada (reunião, aviso) aparece uma só vez. */
+    var CAN = DEST.cancelada || {};
+    if (CAN.ativo !== false) {
+      var repC = (CAN.repetirMinutos || 4) * 60, antesC = (DEST.avisoMinutos || 30) * 60, msC = performance.now();
+      var canc = reunioes.filter(function (x) {
+        if (!eHoje(x) || !x.cancelada) return false;
+        return x.canceladaEm ? (msC - x.canceladaEm < C.cancelamentoVisivelMs) : (t < fim(x) && inicio(x) - t <= antesC);
+      }).sort(function (a, b) { return inicio(a) - inicio(b) || cmpId(a, b); });
+      for (i = 0; i < canc.length; i++) {
+        r = canc[i];
+        k = r.canceladaEm ? "v" + Math.floor((msC - r.canceladaEm) / (repC * 1000)) : "p" + Math.floor(t / repC);
+        chave = "C|" + r.id + "|" + r.data + "|" + r.inicio + "|" + k;
+        if (!proxVistos[chave]) { marcarVisto(chave); abrirProximas(r.id, "car", "cancel", CAN.duracaoSeg || 7); return; }
+      }
+    }
     /* CICLO 1 — PRÓXIMAS (prioridade): aos 30 min e a cada 2 min até começar. */
     var antes = (DEST.avisoMinutos || 30) * 60, rep = (DEST.repetirMinutos || 2) * 60;
     var cand = reunioes.filter(function (x) { return eHoje(x) && !x.cancelada && t < inicio(x) && inicio(x) - t <= antes; })
@@ -698,7 +729,9 @@
     A.sort(porHora); P.sort(porHora); O.sort(porHora); X.sort(porHora);
     K.sort(function (a, b) { return fim(b) - fim(a) || cmpId(a, b); });      // concluída mais recente primeiro
     var tag = function (arr, cat) { return arr.map(function (r) { return { r: r, cat: cat }; }); };
-    return tag(A, "and").concat(tag(P, "prox"), tag(O, "outro"), tag(X, "cancel"), tag(K, "conc"));
+    // canceladas entram no rodízio junto com as demais (ordenadas por data e horário), em vez de ficarem só no fim da fila
+    var OX = tag(O, "outro").concat(tag(X, "cancel")).sort(function (a, b) { return porHora(a.r, b.r); });
+    return tag(A, "and").concat(tag(P, "prox"), OX, tag(K, "conc"));
   }
   function carrossel(t) {
     var slot = Math.floor(t / ((DEST.carrosselMinutos || 2) * 60));
@@ -709,7 +742,7 @@
     var pend = fila.filter(function (x) { return !carVistos[chaveR(x.r)]; });
     if (!pend.length) { carVistos = {}; pend = fila; }                         // rodada completa: recomeça pela prioridade
     var agora = Date.now();
-    var pick = pend.filter(function (x) { var u = ultimoMostrado[chaveR(x.r)]; return !u || agora - u > 60000; })[0] || pend[0];   // evita repetir quem acabou de aparecer
+    var pick = pend.filter(function (x) { var u = ultimoMostrado[chaveR(x.r)]; return !u || agora - u > 170000; })[0] || pend[0];   // evita repetir quem acabou de aparecer
     carVistos[chaveR(pick.r)] = true;
     abrirProximas(pick.r.id, "car", pick.cat);
   }
@@ -724,7 +757,7 @@
   var midias = [], midiaAssin = "", quebradas = {};
   function urlMidia(m) { return SB.url.replace(/\/$/, "") + "/storage/v1/object/public/ilustracoes/" + String(m.arquivo_path).split("/").map(encodeURIComponent).join("/"); }
   function buscarMidia() {
-    var url = SB.url.replace(/\/$/, "") + "/rest/v1/ilustracoes?select=id,titulo,tipo,arquivo_path,ordem,atualizado_em&publicado=eq.true&order=ordem.asc,criado_em.asc";
+    var url = SB.url.replace(/\/$/, "") + "/rest/v1/ilustracoes?select=id,titulo,tipo,arquivo_path,duracao_seg,ordem,atualizado_em&publicado=eq.true&order=ordem.asc,criado_em.asc";
     var ctl = window.AbortController ? new AbortController() : null, tmo = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
     return fetch(url, { headers: { apikey: SB.chave, Authorization: "Bearer " + SB.chave }, signal: ctl ? ctl.signal : undefined, cache: "no-store" })
       .then(function (r) { clearTimeout(tmo); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
@@ -739,8 +772,8 @@
   function htmlMidia(m, chave) {
     var u = urlMidia(m);
     var tag = m.tipo === "video"
-      ? '<video src="' + u + '" muted loop playsinline preload="auto" data-k="' + chave + '"></video>'
-      : '<img alt="" src="' + u + '" data-k="' + chave + '">';
+      ? '<video src="' + u + '" muted loop playsinline preload="auto" disablepictureinpicture data-k="' + chave + '"></video>'
+      : '<img alt="" decoding="async" src="' + u + '" data-k="' + chave + '">';
     return '<div class="c-in c-midia">' + tag + '</div>';
   }
   arena.addEventListener("error", function (e) {            // arquivo que não abre: some da faixa (volta se o administrador trocar o arquivo)
@@ -753,7 +786,7 @@
       var chave = "m" + m.id;
       if (quebradas[chave] && quebradas[chave] === m.arquivo_path) return;
       var c = cards[chave];
-      if (!c) { c = criarCard(chave, "card-midia"); c.media = true; c.novo = true; }
+      if (!c) { c = criarCard(chave, "card-midia"); c.media = true; c.kind = m.tipo === "video" ? "v" : "i"; c.novo = true; }
       definirTier(c, "M");
       var sig = [m.id, m.arquivo_path, m.tipo, m.atualizado_em].join("|");
       if (c.sig !== sig) {
@@ -764,6 +797,56 @@
       querer[chave] = true;
     });
   }
+  /* ---------- DESTAQUE DE MÍDIA: foto/vídeo em TAMANHO GRANDE (até 1840×1000), de tempos em tempos ----------
+     Além de passar na faixa, cada foto/vídeo ganha a tela quase inteira, no tamanho original (sem recompressão),
+     em rodízio: uma por vez, a cada "intervaloMin" minutos. Aviso de reunião tem prioridade e fecha o destaque.
+     Foto: fica "duracao_seg" segundos. Vídeo: toca até o fim (máx. maxSeg). */
+  var MD = MID.destaque || {};
+  var elMid = $("#midiaDestaque"), midAberto = false, midIdx = 0, tMidFecha = null, midFimEm = Date.now() - ((MD.intervaloMin || 3) * 60000) + ((MD.primeiroEmSeg || 20) * 1000);
+  function fecharMidia(rapido) {
+    if (!midAberto) return;
+    midAberto = false; clearTimeout(tMidFecha); midFimEm = Date.now();
+    elMid.classList.remove("on");
+    var v = elMid.querySelector("video"); if (v) { try { v.pause(); } catch (e) {} }
+    setTimeout(function () { if (!midAberto) elMid.innerHTML = ""; }, rapido ? 100 : 700);
+  }
+  function ajustarMidia(el, w, h) {
+    if (!w || !h) return;
+    var k = Math.min(1840 / w, 1000 / h, MD.ampliarMax || 2);   // encaixa na tela; amplia pouco (no máx. 2x) para não estourar fotos pequenas
+    el.style.width = Math.round(w * k) + "px"; el.style.height = Math.round(h * k) + "px";
+  }
+  function abrirMidia(m) {
+    var u = urlMidia(m), el, seg;
+    var falha = function () { quebradas["m" + m.id] = m.arquivo_path; fecharMidia(true); };
+    if (m.tipo === "video") {
+      el = document.createElement("video");
+      el.muted = true; el.playsInline = true; el.preload = "auto"; el.setAttribute("disablepictureinpicture", "");
+      el.onloadedmetadata = function () { ajustarMidia(el, el.videoWidth, el.videoHeight); };
+      el.onended = function () { fecharMidia(); };
+      el.onerror = falha;
+      el.src = u;
+      seg = MD.maxSeg || 120;
+    } else {
+      el = document.createElement("img"); el.alt = ""; el.decoding = "async";
+      el.onload = function () { ajustarMidia(el, el.naturalWidth, el.naturalHeight); };
+      el.onerror = falha;
+      el.src = u;
+      seg = Math.max(3, m.duracao_seg || 10);
+    }
+    elMid.innerHTML = ""; var q = document.createElement("div"); q.className = "md-quadro"; q.appendChild(el); elMid.appendChild(q);
+    midAberto = true; elMid.classList.add("on");
+    if (el.tagName === "VIDEO") { var pr = el.play(); if (pr && pr.catch) pr.catch(falha); }
+    clearTimeout(tMidFecha); tMidFecha = setTimeout(function () { fecharMidia(); }, seg * 1000);
+  }
+  function verificarMidia() {
+    if (!elMid || MD.ativo === false || midAberto || proxAberto || pausadoReinicio) return;
+    if (Date.now() - midFimEm < (MD.intervaloMin || 3) * 60000) return;
+    var itens = midias.filter(function (m) { return !(quebradas["m" + m.id] && quebradas["m" + m.id] === m.arquivo_path); });
+    if (!itens.length) return;
+    var m = itens[midIdx % itens.length]; midIdx++;
+    abrirMidia(m);
+  }
+
   function ritmoVideos() {                                  // vídeo só roda quando está à vista (poupa a TV)
     lista.forEach(function (c) {
       if (!c.videoEl) return;
@@ -786,6 +869,7 @@
     if (pausadoReinicio) return;
     atualizarCards(t, ms);
     verificarProximas(t);
+    verificarMidia();
     if (proxAberto) desenharProximas(t);          // contagem regressiva ao vivo enquanto aberto
   }
 

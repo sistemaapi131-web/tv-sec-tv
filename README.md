@@ -87,3 +87,10 @@ O painel **não traz nenhuma reunião de exemplo**: tudo o que aparece vem do qu
 
 ## Testes realizados
 Veja o relatório na resposta de entrega (teste automatizado em navegador com Supabase simulado; a conexão real não pôde ser testada do ambiente de desenvolvimento).
+
+---
+## Novidades
+- **Cancelada em tela cheia:** reunião cancelada hoje aparece em tela cheia ao chegar o cancelamento e se repete a cada 4 min enquanto o cancelamento estiver visível (10 min). Ajuste em `js/config.js` → `destaque.cancelada`.
+- **Fotos e vídeos maiores:** cards 456×256 (altura máxima da faixa), com decodificação assíncrona.
+- **Destaque de mídia em tamanho grande:** a cada 3 min uma foto/vídeo ocupa a tela (até 1840×1000, no original, sem recompressão), em rodízio. Foto: pelo tempo `duracao_seg` do admin; vídeo: até o fim. Aviso de reunião sempre passa na frente. Ajuste em `js/config.js` → `midia.destaque` (`ativo`, `intervaloMin`, `maxSeg`).
+- Fotos e vídeos na faixa agora andam em pixel inteiro (mais nítidos).

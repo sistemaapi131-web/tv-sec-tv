@@ -19,10 +19,13 @@ window.CONFIG = {
   // --- Destaque "Próxima reunião" ---
   destaque: { ativo: true, avisoMinutos: 30, repetirMinutos: 2, duracaoSeg: 6,      // PRÓXIMAS: 1º aviso aos 30 min, a cada 2 min, 6 s cada
               andamentoRepetirMinutos: 3, andamentoDuracaoSeg: 5,
-              carrossel: true, carrosselMinutos: 2, carrosselDuracaoSeg: 6 },          // CARROSSEL: a cada 2 min mostra uma reunião por 6 s (nunca fica minutos sem programação)                    // EM ANDAMENTO: ao começar e a cada 3 min até o fim, 5 s cada
+              carrossel: true, carrosselMinutos: 2, carrosselDuracaoSeg: 6,
+              cancelada: { ativo: true, repetirMinutos: 4, duracaoSeg: 7 } },     // CANCELADA (hoje): tela cheia na hora e a cada 4 min enquanto o cancelamento estiver visível (7 s)          // CARROSSEL: a cada 2 min mostra uma reunião por 6 s (nunca fica minutos sem programação)                    // EM ANDAMENTO: ao começar e a cada 3 min até o fim, 5 s cada
 
   // --- Ilustrações e vídeos (aba Ilustrações do administrador) ---
-  midia: { max: 12 },    // fotos e vídeos passam na mesma faixa da agenda (máximo de itens ao mesmo tempo)
+  midia: { max: 12,
+           destaque: { ativo: false, intervaloMin: 3, primeiroEmSeg: 20, maxSeg: 120, ampliarMax: 2 } },   // DESTAQUE: a cada 3 min uma foto/vídeo em tamanho grande (foto: duracao_seg; vídeo: até o fim)
+             // fotos e vídeos passam na mesma faixa da agenda (máximo de itens ao mesmo tempo)
 
   // --- Dias exibidos no letreiro: hoje e amanhã sempre; o 3º dia só se houver espaço ---
   dias: { terceiroDia: true },

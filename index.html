@@ -24,18 +24,92 @@
 
   <!-- Barra superior: marca, data e relógio -->
   <header class="hud-topo">
-    <div class="marca" aria-label="SEC"><img class="marca-logo" src="img/logo.png" alt="" width="52" height="52"></div>
+    <div class="marca" aria-label="SEC"><div class="marca-logo"><svg class="marca-s" id="marcaS" width="50" height="50" viewBox="0 0 320 320" aria-hidden="true" focusable="false" xmlns:xlink="http://www.w3.org/1999/xlink">
+        <defs>
+          <mask id="marcaMascara" maskUnits="userSpaceOnUse" x="-20" y="-20" width="360" height="360">
+            <path class="tr t1" pathLength="1" d="M245.4 67.4 L239.5 52.5 L240.3 50.0 L239.1 46.5 L231.5 39.1 L223.5 33.6 L205.5 23.9 L196.5 20.8 L181.5 17.2 L160.5 15.5 L139.5 16.8 L121.5 21.5 L106.5 28.1 L97.5 33.4 L88.5 40.5 L77.9 52.5 L72.5 60.5 L66.2 73.5 L62.1 87.5 L60.6 104.5 L61.5 116.5 L63.1 124.5 L66.6 136.5 L73.5 150.5 L78.9 158.5 L89.5 169.5 L102.5 179.2 L135.5 195.2 L160.7 203.5"/>
+            <path class="tr t2" pathLength="1" d="M122.5 58.3 L115.8 77.5 L112.5 92.5 L112.9 105.5 L115.9 113.5 L119.4 119.5 L129.5 132.5 L143.5 146.5 L192.5 190.5 L200.4 200.5 L206.6 212.5 L207.5 216.5 L207.5 225.5 L203.2 244.5 L189.6 268.4"/>
+            <path class="tr t3" pathLength="1" d="M158.6 107.1 L183.5 125.2 L193.5 130.9 L211.5 138.8 L226.5 148.1 L241.5 162.5 L249.8 174.5 L253.5 182.5 L258.1 200.5 L258.8 211.5 L258.5 226.5 L254.2 246.5 L249.8 257.5 L246.5 263.5 L239.5 272.5 L227.5 283.9 L212.5 293.2 L202.5 297.5 L186.5 301.9 L175.5 303.5 L161.5 304.5 L142.5 303.5 L129.5 300.9 L118.5 297.8 L99.5 289.4 L85.5 280.1 L77.5 273.5 L76.2 271.5 L75.5 265.5 L69.4 250.7"/>
+          </mask>
+          <mask id="marcaForma" maskUnits="userSpaceOnUse" x="0" y="0" width="320" height="320"><image href="img/logo.png" xlink:href="img/logo.png" width="320" height="320"/></mask>
+          <linearGradient id="marcaLuz" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cfe7d8" stop-opacity="0"/><stop offset=".5" stop-color="#cfe7d8" stop-opacity=".30"/><stop offset="1" stop-color="#cfe7d8" stop-opacity="0"/></linearGradient>
+        </defs>
+        <image id="marcaSimg" href="img/logo.png" xlink:href="img/logo.png" width="320" height="320"/>
+        <g id="marcaLuzG"><g class="brilho"><polygon points="-60,-20 50,-20 -10,340 -120,340" fill="url(#marcaLuz)"/></g></g>
+      </svg></div></div>
     <div class="relogio-bloco">
       <div class="data-pilula" id="data"></div>
       <div class="relogio"><span id="hm">00:00</span><span class="seg" id="ss">:00</span></div>
     </div>
   </header>
 
+  <!-- Animação do S (a cada 50 s): desenha o traçado e passa um brilho discreto; parado, é só a imagem do logo.
+       Movida por JavaScript (quadro a quadro), sem depender de animação CSS dentro de máscara nem de "reduzir movimento". -->
+  <script>
+  (function () {
+    var svg = document.getElementById("marcaS"), img = document.getElementById("marcaSimg"), luz = document.getElementById("marcaLuzG");
+    if (!svg || !img || !luz) return;
+    var brilho = luz.querySelector(".brilho"), tr = [svg.querySelector(".t1"), svg.querySelector(".t2"), svg.querySelector(".t3")];
+    if (!brilho || !tr[0] || !tr[1] || !tr[2]) return;
+    var DUR = 5800, INTERVALO = 50000, raf = 0, tFim = null, ini = 0;
+    var RAF = window.requestAnimationFrame ? function (f) { return window.requestAnimationFrame(f); } : function (f) { return setTimeout(function () { f(Date.now()); }, 16); };
+    function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+    function bez(x1, y1, x2, y2) {                       // equivalente ao cubic-bezier() do CSS
+      function c(a, b, t) { var u = 1 - t; return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t; }
+      return function (x) {
+        var lo = 0, hi = 1, t = x;
+        for (var i = 0; i < 24; i++) { t = (lo + hi) / 2; if (c(x1, x2, t) < x) lo = t; else hi = t; }
+        return c(y1, y2, t);
+      };
+    }
+    var traco = bez(.45, 0, .25, 1), suave = bez(.42, 0, .58, 1);
+    // [início, fim] de cada traço, em fração de DUR (mesmos tempos da versão anterior)
+    var JAN = [[.155, .414], [.293, .534], [.448, .741]];
+    function quadro(p) {                                  // p = 0..1
+      var fade = p < .103 ? 1 - suave(p / .103) : 0;      // o S se dissolve no começo
+      for (var i = 0; i < 3; i++) {
+        var el = tr[i], j = JAN[i], off, op;
+        if (p < .103) { off = 0; op = fade; }
+        else { off = 1 - traco(clamp((p - j[0]) / (j[1] - j[0]))); op = 1; }
+        el.style.strokeDashoffset = off; el.style.opacity = op;
+      }
+      var q = clamp((p - 4400 / DUR) / (1400 / DUR));      // brilho: 4,4 s → 5,8 s
+      brilho.style.visibility = q > 0 && q < 1 ? "visible" : "hidden";
+      brilho.setAttribute("transform", "translate(" + (480 * suave(q)).toFixed(1) + " 0)");
+    }
+    function fim() {
+      try { if (window.cancelAnimationFrame) cancelAnimationFrame(raf); } catch (e) {} clearTimeout(tFim);
+      img.removeAttribute("mask"); luz.removeAttribute("mask"); brilho.style.visibility = "hidden";
+      for (var i = 0; i < 3; i++) { tr[i].style.strokeDashoffset = 0; tr[i].style.opacity = 1; }
+    }
+    function passo(agora) {
+      var p = (Date.now() - ini) / DUR;
+      if (p >= 1) { fim(); return; }
+      quadro(p); raf = RAF(passo);
+    }
+    function rodar() {
+      try {
+        fim();
+        quadro(0);
+        img.setAttribute("mask", "url(#marcaMascara)");
+        luz.setAttribute("mask", "url(#marcaForma)");
+        ini = Date.now(); raf = RAF(passo);
+        tFim = setTimeout(fim, DUR + 300);                 // garantia: o S sempre volta inteiro
+      } catch (e) { fim(); }
+    }
+    rodar();
+    setInterval(rodar, INTERVALO);
+  })();
+  </script>
+
   <!-- Arena: os cards atravessam a tela em faixas horizontais aqui -->
   <div class="arena" id="arena"></div>
 
   <!-- Destaque periódico: abre mostrando a próxima reunião em grande e some sozinho -->
   <div class="proximas" id="proximas" aria-live="polite"></div>
+
+  <!-- Destaque de mídia: foto/vídeo em tamanho grande, de tempos em tempos (config.js > midia.destaque) -->
+  <div class="midia-destaque" id="midiaDestaque" aria-hidden="true"></div>
 
   <!-- Barra inferior: legenda e estado da conexão -->
   <footer class="hud-base">
